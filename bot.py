@@ -10,43 +10,16 @@ from bs4 import BeautifulSoup
 SOURCES = ["rozetka_ua", "allonews", "epicentrk_sale", "foxtrotcomua", "uamoyo",
            "elmir_ua", "skay_ua", "silposilpo", "novapostcorp", "OGoMono",
            "polis4u", "hotlinefinance"]
-MIN_DISCOUNT = 25    # відсотки
 MAX_AGE_DAYS = 3     # щоб перший запуск не вивалив увесь архів
 STATE = Path(__file__).with_name("seen.json")
 
-GIVEAWAY = re.compile(r"розіграш|розіграє|розігру|конкурс|виграй|виграти|вигравай|giveaway", re.I)
-FREE = re.compile(r"безкоштовн|безоплатн|1\s*\+\s*1|2\s*=\s*1|у подарунок|в подарунок", re.I)
-DAY_DEAL = re.compile(r"товар\w* дня|пропозиці\w+ дня", re.I)
-PERCENT = re.compile(r"(\d{1,3})\s*%")
-DEAL_WORD = re.compile(r"знижк|[-−–]\s?\d{1,2}\s?%|кешбе?к|бонус|вигод|розпродаж|sale", re.I)
-PRICES = re.compile(r"(\d[\d \u00a0]*)\s*(?:грн|₴)?\s*замість\s*(\d[\d \u00a0]*)", re.I)
-
-
-def discount(text: str) -> int:
-    """Найбільша заявлена вигода у відсотках."""
-    found = [0]
-    if DEAL_WORD.search(text):
-        found += [int(x) for x in PERCENT.findall(text) if int(x) <= 100]
-    for new, old in PRICES.findall(text):
-        new, old = (int(re.sub(r"\D", "", v)) for v in (new, old))
-        if 0 < new < old:
-            found.append(round((old - new) * 100 / old))
-    return max(found)
+GIVEAWAY = re.compile(
+    r"розіграш|розіграє|розігру|конкурс|виграй|виграти|вигравай|giveaway|\bприз(и|ів|ом|у)?\b", re.I)
 
 
 def category(text: str) -> str | None:
-    """Назва категорії, якщо пост цікавий, інакше None."""
-    if GIVEAWAY.search(text):
-        return "🎉 Розіграш"
-    pct = discount(text)
-    if pct >= MIN_DISCOUNT:
-        label = "Товар дня" if DAY_DEAL.search(text) else "Вигода"
-        return f"🔥 {label}, заявлено до {pct}%"
-    if FREE.search(text):
-        return "🎁 Безкоштовно або подарунок"
-    if DAY_DEAL.search(text) and pct == 0:
-        return "❓ Товар дня, знижка не вказана"
-    return None
+    """Публікуємо лише розіграші."""
+    return "🎉 Розіграш" if GIVEAWAY.search(text) else None
 
 
 def fingerprint(text: str) -> str:
@@ -100,8 +73,6 @@ def render(post: dict, today: date) -> str:
     end = deadline(post["text"], today)
     if end:
         lines.append(f"⏳ До {end:%d.%m.%Y}")
-    if label and label.startswith(("🔥", "❓")):
-        lines.append('⚠️ Ціну не перевірено. <a href="https://hotline.ua/">Порівняти на Hotline</a>')
     lines.append(f'<a href="https://t.me/{post["id"]}">Деталі та правила</a>')
     return "\n\n".join(lines)
 
